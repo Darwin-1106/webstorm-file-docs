@@ -1,0 +1,185 @@
+/* Defaults are the "Islands Dark" values. Kotlin appends a second :root block with the current theme's. */
+:root {
+  color-scheme: dark;
+  --bg: #191A1C;
+  --fg: #D1D3D9;
+  --link: #71A1FE;
+  --accent: #3871E1;
+  --font: 'Inter';
+  --font-size: 13px;
+  --mono: 'JetBrains Mono';
+  --info-bg: #1B283F;    --info-line: #233558;
+  --warning-bg: #44321D; --warning-line: #694820;
+  --error-bg: #56272B;   --error-line: #80383E;
+  --code-fg: #BCBEC4;
+  --code-comment: #7A7E85;
+  --code-string: #6AAB73;
+  --code-number: #2AACB8;
+  --code-keyword: #CF8E6D;
+  --code-call: #56A8F5;
+  --code-tag: #D5B778;
+}
+
+/* Derived, so that they keep their contrast in any theme. */
+:root {
+  --muted: color-mix(in srgb, var(--fg) 66%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 14%, var(--bg));
+  --fill: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  --fill-strong: color-mix(in srgb, var(--fg) 12%, var(--bg));
+  --mono-stack: var(--mono), 'Cascadia Mono', Consolas, Menlo, monospace;
+  --bar: 34px;
+  --fold: 24; /* FOLD_LINES in PageHtml.kt */
+}
+
+* { box-sizing: border-box; }
+html { background: var(--bg); scroll-padding-top: calc(var(--bar) + 8px); }
+body { margin: 0; color: var(--fg); font: var(--font-size)/1.55 var(--font), 'Segoe UI', system-ui, sans-serif; overflow-wrap: break-word; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
+
+/* ---- header: scrolls away, the tabs stay */
+
+.top { padding: 10px 16px 0; }
+.crumb { display: flex; gap: 12px; font-size: .92em; color: var(--muted); }
+.crumb .links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; margin-left: auto; text-align: right; }
+.crumb a { color: inherit; white-space: nowrap; }
+.crumb .problem { color: color-mix(in srgb, #E5484D 75%, var(--fg)); }
+.top h1 { margin: 2px 0 6px; font: 600 1.46em/1.3 var(--mono-stack); }
+.top h1.words { font-family: inherit; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .9em; color: var(--muted); }
+.badge { padding: 0 7px; border-radius: 4px; line-height: 19px; background: var(--fill-strong); color: var(--fg); }
+.badge.good { color: color-mix(in srgb, var(--code-string) 80%, var(--fg)); background: color-mix(in srgb, var(--code-string) 14%, var(--bg)); }
+.badge.warning { background: var(--warning-bg); box-shadow: inset 0 0 0 1px var(--warning-line); }
+.tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 18px; height: var(--bar); padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.tabs a { display: flex; align-items: center; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 600; text-decoration: none; }
+.tabs a:hover { color: var(--fg); }
+.tabs a[aria-current] { color: var(--fg); border-color: var(--accent); }
+.top:not(:has(+ .tabs)) { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+
+.toc { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 6px; }
+.toc > summary { padding: 6px 12px; font-size: .94em; color: var(--muted); }
+.toc > summary:hover { color: var(--fg); }
+.toc ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; margin: 0; padding: 0 12px 8px; list-style: none; }
+.toc li { margin: 0; font-size: .96em; }
+.toc a { text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+.guides { margin: 0 0 12px; color: var(--muted); font-size: .94em; }
+
+/* ---- text */
+
+main { max-width: 760px; padding: 12px 16px 0; }
+main h1 { margin: 0 0 6px; font-size: 1.3em; }
+main > :first-child, main > div:first-child > :first-child { margin-top: 0; }
+p, ul, ol, dl, .code, .signature, ._table, figure, blockquote { margin: 0 0 10px; }
+h2, h3, h4, h5, h6 { margin: 20px 0 6px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
+h2 { font-size: 1.23em; margin-top: 28px; }
+h3 { font-size: 1.08em; margin-top: 22px; }
+h4 { font-size: 1em; }
+h5, h6 { font-size: 1em; }
+h2 + h3, h3 + h4 { margin-top: 10px; }
+strong, b { font-weight: 600; }
+a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+a:hover { text-decoration-color: currentColor; }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+li > p { margin-bottom: 4px; }
+li::marker { color: var(--muted); }
+code { font-family: var(--mono-stack); font-variant-ligatures: none; font-size: .92em; padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 7%, var(--bg)); box-decoration-break: clone; }
+h2 code, h3 code, h4 code, h5 code, pre code, .sig code, dt code { padding: 0; background: none; font-size: .96em; }
+pre code { font-size: inherit; }
+figure { overflow-x: auto; }
+/* Diagrams are drawn for a white page. */
+img { max-width: 100%; height: auto; border-radius: 6px; background: #fff; color: #333; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
+
+/* ---- parameters: name and type on one line, description below, nested options on an indent guide */
+
+:is(ul, ol):has(> .param) { padding-left: 0; list-style: none; }
+.param { margin: 8px 0; }
+.param > :is(ul, ol):has(> .param) { margin: 4px 0 4px 2px; padding-left: 12px; border-left: 1px solid var(--line); }
+.sig, dt { font-family: var(--mono-stack); font-size: .95em; }
+.sig > code { color: var(--fg); font-weight: 600; font-size: 1em; }
+.type, .type a { color: var(--muted); text-decoration: none; }
+.type a:hover { color: var(--link); text-decoration: underline; }
+dt { margin-top: 10px; font-weight: 600; }
+dt a { color: inherit; text-decoration: none; }
+dd { margin: 0; }
+dd > dl { margin: 4px 0 4px 2px; padding-left: 12px; border-left: 1px solid var(--line); }
+dt .badge { margin-left: 4px; font: .86em var(--font), 'Segoe UI', sans-serif; line-height: 16px; background: none; color: var(--muted); padding: 0; }
+
+/* ---- code */
+
+.code { position: relative; border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg, var(--fill)); }
+pre { margin: 0; padding: 8px 12px; color: var(--code-fg); font: .92em/1.55 var(--mono-stack); font-variant-ligatures: none; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+.plain pre { white-space: pre; overflow-x: auto; }
+.signature { padding: 0; font-size: 1em; color: inherit; }
+.l { display: block; padding-left: calc((var(--i, 0) + 2) * 1ch); text-indent: calc((var(--i, 0) + 2) * -1ch); }
+.l > * { text-indent: 0; }
+pre i { font-style: normal; }
+.c { color: color-mix(in srgb, var(--code-comment) 65%, var(--code-fg)); }
+.s { color: var(--code-string); }
+.n { color: var(--code-number); }
+.k { color: var(--code-keyword); }
+.f { color: var(--code-call); }
+.t { color: var(--code-tag); }
+.copy { position: absolute; top: 4px; right: 4px; padding: 0 8px; border-radius: 4px; line-height: 22px; font-size: .92em; color: var(--fg); background: var(--fill-strong); text-decoration: none; opacity: 0; }
+.code:hover > .copy, .copy:focus-visible { opacity: 1; }
+.long:not(:has(> .more[open])) pre { max-height: calc(var(--fold) * 1lh + 8px); overflow: hidden; }
+.more > summary { padding: 4px 12px; border-top: 1px solid var(--line); color: var(--link); list-style: none; }
+.more > summary:hover { text-decoration: underline; }
+.more[open] > summary > :first-child, .more:not([open]) > summary > :last-child { display: none; }
+._pre-heading { margin-bottom: 4px; font: .92em var(--mono-stack); color: var(--muted); }
+main details:has(> summary + .code) { margin-bottom: 6px; }
+main details:has(> summary + .code) > summary { color: var(--muted); margin-bottom: 4px; }
+
+/* ---- notes: the IDE's banner colours */
+
+.notecard, main .note { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--accent); border-radius: 0 6px 6px 0; background: var(--info-bg); }
+.notecard.warning, .notecard.experimental, .notecard.nonstandard, main .note.note-orange { border-color: var(--warning-line); background: var(--warning-bg); }
+.notecard.deprecated { border-color: var(--error-line); background: var(--error-bg); }
+.notecard > :last-child, .note > :last-child, .note > div > :last-child { margin-bottom: 0; }
+.note > h4:first-child { margin: 0 0 4px; }
+.note a, .notecard a { color: inherit; }
+.note code, .notecard code { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.note pre code, .notecard pre code { background: none; }
+.note .code, .notecard .code { background: var(--code-bg, color-mix(in srgb, var(--bg) 55%, transparent)); }
+.note .c, .notecard .c { color: color-mix(in srgb, var(--code-comment) 45%, var(--code-fg)); }
+.note ._pre-heading, .notecard ._pre-heading { color: inherit; }
+details.note > summary h5 { display: none; }
+details.note > summary h4 { display: inline; margin: 0; }
+details.note[open] > summary { margin-bottom: 8px; }
+.notecard[open] > summary { margin-bottom: 4px; }
+.api_metadata { margin: 0 0 8px; font-size: .92em; color: var(--muted); }
+blockquote { padding-left: 12px; border-left: 2px solid var(--line); color: var(--muted); }
+
+/* ---- tables and folded sections */
+
+._table, table:not(._table table) { display: block; overflow-x: auto; }
+table { border-collapse: collapse; font-size: .96em; }
+td, th { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; }
+thead th { color: var(--muted); white-space: nowrap; }
+td p:last-child { margin: 0; }
+.bc-table td, .bc-table th { white-space: nowrap; }
+.bc-table th:first-child { position: sticky; left: 0; background: var(--bg); }
+.bc-supports-no { color: var(--muted); }
+abbr { text-decoration: none; }
+summary { cursor: default; }
+.fold { border-top: 1px solid var(--line); }
+.fold > summary { padding: 7px 0; color: var(--muted); }
+.fold > summary:hover { color: var(--fg); }
+.fold > summary h2 { display: inline; margin: 0; font-size: 1em; }
+.fold[open] { padding-bottom: 8px; }
+.fold[open] > summary { color: var(--fg); }
+main > :not(.fold) + .fold { margin-top: 20px; }
+
+footer { margin: 20px 16px 16px; padding-top: 8px; border-top: 1px solid var(--line); font-size: .86em; color: var(--muted); }
+.fold:last-child + footer, main:has(> .fold:last-child) + footer { margin-top: 0; }
+
+/* ---- JSDoc from the IDE */
+
+.jsdoc .definition { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg, var(--fill)); }
+.jsdoc .definition pre { padding: 0; }
+.jsdoc pre { padding: 8px 12px; border-radius: 6px; background: var(--code-bg, var(--fill)); }
+.jsdoc .sections td { border: 0; padding: 2px 12px 2px 0; }
+.jsdoc .sections td:first-child { color: var(--muted); white-space: nowrap; }
+.jsdoc .sections p { margin: 0; }
+.jsdoc .bottom { color: var(--muted); }

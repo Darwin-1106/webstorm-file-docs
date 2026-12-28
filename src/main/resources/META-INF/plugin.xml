@@ -1,0 +1,13 @@
+<idea-plugin>
+  <id>filedocs</id>
+  <name>File Docs</name>
+  <vendor>filedocs</vendor>
+  <description><![CDATA[Shows full reference docs, with examples and the theory behind them, for every API used in the open JavaScript or TypeScript file.]]></description>
+  <depends>com.intellij.modules.platform</depends>
+  <depends>JavaScript</depends>
+  <depends>com.intellij.modules.jcef</depends>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <toolWindow id="File Docs" anchor="right" icon="AllIcons.Toolwindows.Documentation" factoryClass="filedocs.FileDocsToolWindowFactory"/>
+  </extensions>
+</idea-plugin>
