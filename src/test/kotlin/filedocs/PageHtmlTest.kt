@@ -67,6 +67,7 @@ class PageHtmlTest {
         assertEquals("fs.readFile()" to "function", nameAndKind("fs.readFile(path[, options], callback)"))
         assertEquals("EventEmitter" to "class", nameAndKind("Class: EventEmitter"))
         assertEquals("useState" to "Hook", nameAndKind("useState"))
+        assertEquals("flex" to "CSS property", nameAndKind("flex CSS property"))
         assertEquals("Optional chaining (?.)" to null, nameAndKind("Optional chaining (?.)"))
     }
 

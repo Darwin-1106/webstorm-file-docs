@@ -7,6 +7,7 @@ import filedocs.Origin.DevDocs.REACT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -171,5 +172,24 @@ class DocsTest {
         assertEquals("<h1>async</h1>", offline.find(symbol("async"))?.html)
         assertNull(offline.find(symbol("unknown")))
         assertThrows(IOException::class.java) { offline.find(symbol("other")) }
+    }
+
+    @Test
+    fun `search ranks exact names and members first, over all sets that load`() {
+        val index = index("Array.reduceRight" to "rr", "Array.reduce" to "r", "TypedArray.reduce" to "t", "switch" to "s", "String.replace()" to "p")
+        assertEquals(listOf("r", "t", "rr"), index.search("reduce").map { it.second.path })
+        assertEquals(listOf("r", "rr"), index.search("array.red").map { it.second.path }.filter { it != "t" })
+        assertEquals("p", index.search("string rep").single().second.path)
+        assertTrue(index.search("nothing").isEmpty() && index.search(" ").isEmpty())
+
+        val online = mapOf(
+            "https://devdocs.io/docs.json" to """[{"slug":"javascript","name":"JavaScript"},{"slug":"dom","name":"Web APIs"},{"slug":"node","name":"Node.js"}]""",
+            "https://documents.devdocs.io/javascript/index.json" to """{"entries":[{"name":"Array.map","path":"map"}]}""",
+            "https://documents.devdocs.io/dom/index.json" to """{"entries":[{"name":"map","path":"m"}]}""",
+        )
+        val store = DocsStore(temp.root.toPath()) { online[it] ?: throw IOException("offline") }
+        val wanted = listOf("javascript", "dom", "node").map(::WantedSet)
+        assertEquals(listOf("dom/m", "javascript/map"), store.search("map", wanted).map { it.location })
+        assertThrows(IOException::class.java) { store.search("map", listOf(WantedSet("node"))) }
     }
 }

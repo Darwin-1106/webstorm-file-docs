@@ -11,7 +11,9 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import kotlin.io.path.exists
 import kotlin.io.path.getLastModifiedTime
 import kotlin.io.path.readText
@@ -27,6 +29,12 @@ data class DocSet(val slug: String, val name: String, val release: String, val a
 data class DocPage(val set: DocSet, val path: String, val html: String, val guide: String? = null) {
     val location get() = "${set.slug}/$path"
 }
+
+/** Docs to search, in the version of the project. */
+data class WantedSet(val slug: String, val major: Int? = null, val minMajor: Int = 0)
+
+/** A page found by name. */
+data class SearchHit(val name: String, val source: String, val location: String)
 
 /** DevDocs data, downloaded on demand and kept on disk so that visited pages work offline. */
 class DocsStore(private val dir: Path, private val fetch: (String) -> String) {
@@ -77,6 +85,28 @@ class DocsStore(private val dir: Path, private val fetch: (String) -> String) {
     @Throws(IOException::class)
     fun entry(location: String): Entry? =
         sets().find { it.slug == location.substringBefore('/') }?.let { index(it)[location.substringAfter('/')] }
+
+    /**
+     * Pages by name in all of [wanted], best match first. A set that cannot be loaded is left out.
+     * @throws IOException when none can
+     */
+    @Throws(IOException::class)
+    fun search(query: String, wanted: List<WantedSet>): List<SearchHit> {
+        val sets = wanted.mapNotNull { chooseSet(sets(), it.slug, it.major, it.minMajor) }.distinct()
+        // The first search downloads every index, so all at once.
+        val loaded = Executors.newVirtualThreadPerTaskExecutor().use { threads -> sets.map { threads.submit(Callable { runCatching { index(it) } }) }.map { it.get() } }
+        var failure: IOException? = null
+        val found = sets.flatMapIndexed { order, set ->
+            try {
+                loaded[order].getOrThrow().search(query).take(MAX_HITS).map { (score, entry) -> Triple(score, order, SearchHit(entry.name, set.name, "${set.slug}/${entry.path}")) }
+            } catch (e: IOException) {
+                failure = e
+                emptyList()
+            }
+        }
+        if (found.isEmpty()) failure?.let { throw it }
+        return found.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }.distinctBy { it.location }.take(MAX_HITS)
+    }
 
     /** Whether an anchor of [page] is an entry of its own. */
     @Throws(IOException::class)
@@ -166,6 +196,7 @@ class DocsStore(private val dir: Path, private val fetch: (String) -> String) {
 
     companion object {
         private const val MDN = "mdn"
+        private const val MAX_HITS = 50
         private val MDN_SET = DocSet(
             MDN, "MDN Guide", "",
             """By <a href="https://developer.mozilla.org/en-US/docs/MDN/Community">Mozilla Contributors</a>, licensed under <a href="https://creativecommons.org/licenses/by-sa/2.5/">CC-BY-SA 2.5</a> or later. Shortened: navigation and live samples are left out.""",

@@ -9,6 +9,7 @@ File Docs scans the JavaScript or TypeScript file in the editor, lists what it u
 ## Features
 
 - **The whole file at a glance.** APIs are grouped by where they come from: JavaScript, Web APIs, Node.js, React, npm packages and your own project.
+- **Search all docs.** Forgot how something is written? Look it up without leaving the keyboard: JavaScript, TypeScript, CSS, Web APIs, Node.js, React and the packages in your `package.json`.
 - **Follows your caret.** Put the caret on `useState`, `map` or `instanceof` and its page opens.
 - **Language syntax too.** `async function`, `instanceof`, `yield`, `?.`, `...`, destructuring, generics, `keyof` and more.
 - **Matches your versions.** Node.js, React and package docs follow the major version installed in the project when DevDocs has it.
@@ -22,6 +23,12 @@ Each item has up to two tabs. **Reference** answers *how do I use it?*: syntax, 
 | Reference | Theory |
 | --- | --- |
 | ![Reference tab for async function](docs/reference.png) | ![Theory tab for instanceof](docs/theory.png) |
+
+### Search
+
+Press **Alt+Shift+Q** and type a name. Insert an example straight into your code.
+
+<img src="docs/search.png" width="470" alt="Searching all docs for reduce">
 
 ### Wide layout and light theme
 
@@ -53,10 +60,10 @@ Needs **WebStorm 2026.3** or later.
 | --- | --- |
 | See the docs of something | Put the caret on it, or click it in the list |
 | Jump to its first use in the file | Double-click it, or press Enter |
-| Find an item | Type in **Filter APIs** |
+| Look up anything, even if the file does not use it yet | Press **Alt+Shift+Q** and type a name, e.g. `reduce` or `switch`. Enter opens the first match, the arrow keys move through the rest |
 | Go back and forward, or open the page in a browser | Use the buttons in the title bar |
 | Stop following the caret | Switch off **Follow Caret** in the title bar |
-| Copy an example | Hover over it and click **Copy** |
+| Use an example | Hover over it and click **Insert** to put it at the caret, or **Copy** |
 
 ## Where the docs come from
 

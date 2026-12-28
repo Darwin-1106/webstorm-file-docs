@@ -7,6 +7,9 @@ import com.intellij.lang.LanguageDocumentation
 import com.intellij.lang.javascript.psi.JSFile
 import com.intellij.markdown.utils.doc.DocMarkdownToHtmlConverter
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.PathManager
@@ -16,25 +19,31 @@ import com.intellij.openapi.application.smartReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.EditorFactory
+import com.intellij.openapi.editor.EditorModificationUtilEx
 import com.intellij.openapi.editor.colors.EditorColorsListener
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.editor.event.CaretEvent
 import com.intellij.openapi.editor.event.CaretListener
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.FileEditorManagerEvent
 import com.intellij.openapi.fileEditor.FileEditorManagerListener
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.DumbAware
+import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.wm.IdeFocusManager
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
+import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.openapi.wm.ex.ToolWindowManagerListener
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.ui.DocumentAdapter
@@ -75,6 +84,20 @@ import javax.swing.event.DocumentEvent as SwingDocumentEvent
 
 private val LOG = logger<FileDocsPanel>()
 private const val TOOL_WINDOW_ID = "File Docs"
+
+/** Opens the tool window with the caret in its search field. */
+class SearchDocsAction : DumbAwareAction() {
+    override fun getActionUpdateThread() = ActionUpdateThread.BGT
+    override fun update(e: AnActionEvent) {
+        e.presentation.isEnabled = e.project != null
+    }
+
+    override fun actionPerformed(e: AnActionEvent) {
+        val selection = e.getData(CommonDataKeys.EDITOR)?.selectionModel?.selectedText
+        val toolWindow = ToolWindowManager.getInstance(e.project ?: return).getToolWindow(TOOL_WINDOW_ID) ?: return
+        toolWindow.activate({ (toolWindow.contentManager.getContent(0)?.component as? FileDocsPanel)?.startSearch(selection) }, false)
+    }
+}
 
 @Service
 class FileDocsStore {
@@ -129,6 +152,7 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
         class Item(val item: DocItem) : Request
         class Theory(val reference: DocView) : Request
         class Link(val url: String) : Request
+        class Hit(val hit: SearchHit) : Request
 
         /** Stops what is loading. */
         data object None : Request
@@ -145,11 +169,15 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
     private val rescans = signal<Unit>()
     private val caretMoves = signal<Unit>()
     private val requests = signal<Request>()
+    private val queries = signal<String>()
 
     @Volatile
     private var current: DocView? = null
     private val loading = messageView("Loading…")
     private var scannedFile: VirtualFile? = null
+
+    @Volatile
+    private var searchSets = FileScanner.DEFAULT_SEARCH_SETS
 
     /** The item that is on screen or on its way there. */
     private var shown: DocItem.Key? = null
@@ -158,7 +186,9 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
     private var followed: Pair<VirtualFile?, Int>? = null
 
     init {
-        tree.addTreeSelectionListener { if (!tree.isRestoring) tree.selected?.let(::open) }
+        tree.addTreeSelectionListener {
+            if (!tree.isRestoring) openSelected()
+        }
         tree.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
                 if (e.keyCode == KeyEvent.VK_ENTER) goToUsage()
@@ -167,15 +197,26 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
         tree.addMouseListener(object : MouseAdapter() {
             // Clicking the selected row fires no selection event, but must retry a failed download or return from a followed link.
             override fun mouseClicked(e: MouseEvent) {
-                if (tree.getClosestPathForLocation(e.x, e.y) == tree.selectionPath) tree.selected?.let(::open)
+                if (tree.getClosestPathForLocation(e.x, e.y) == tree.selectionPath) openSelected()
             }
         })
         object : DoubleClickListener() {
             override fun onDoubleClick(event: MouseEvent) = goToUsage()
         }.installOn(tree)
-        filter.textEditor.emptyText.text = "Filter APIs"
+        filter.textEditor.emptyText.text = "Search this file and all docs"
+        filter.textEditor.addKeyListener(object : KeyAdapter() {
+            override fun keyPressed(e: KeyEvent) {
+                if (e.keyCode != KeyEvent.VK_ENTER && e.keyCode != KeyEvent.VK_DOWN) return
+                tree.selectFirst()
+                if (e.keyCode == KeyEvent.VK_DOWN) tree.requestFocusInWindow()
+                e.consume()
+            }
+        })
         filter.addDocumentListener(object : DocumentAdapter() {
-            override fun textChanged(e: SwingDocumentEvent) = tree.filter(filter.text.trim())
+            override fun textChanged(e: SwingDocumentEvent) {
+                tree.filter(filter.text.trim())
+                queries.tryEmit(filter.text.trim())
+            }
         })
 
         val list = JPanel(BorderLayout()).apply {
@@ -241,6 +282,7 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
         val job = scope.launch {
             launch { rescans.debounce(400).collectLatest { guarded { rescan() } } }
             launch { caretMoves.debounce(250).collectLatest { guarded { withContext(Dispatchers.EDT) { selectAtCaret() } } } }
+            launch { queries.debounce(200).collectLatest { guarded { search(it) } } }
             launch { requests.collectLatest { guarded { load(it) } } }
         }
         Disposer.register(this) { job.cancel() }
@@ -262,7 +304,7 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
         if (!visible) return
         val (file, scanned) = constrainedReadAction(ReadConstraint.withDocumentsCommitted(project), ReadConstraint.inSmartMode(project)) {
             val psi = document?.let(PsiDocumentManager.getInstance(project)::getPsiFile)
-            psi?.virtualFile to (psi as? JSFile)?.let { FileScanner(it).scan() }
+            psi?.virtualFile to (psi as? JSFile)?.let { FileScanner(it).run { searchSets = searchSets(); scan() } }
         }
         withContext(Dispatchers.EDT) {
             scannedFile = file
@@ -274,10 +316,41 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
 
     private fun selectAtCaret() {
         val editor = currentEditor() ?: return
-        if (!followCaret || editor.virtualFile != scannedFile) return
+        // While the user searches, the caret must not take the page away.
+        if (!followCaret || filter.text.isNotBlank() || editor.virtualFile != scannedFile) return
         val caret = scannedFile to editor.caretModel.offset
         if (caret == followed) return
         if (tree.select { item -> item.usages.any { it.containsOffset(caret.second) } }) followed = caret
+    }
+
+    private fun openSelected() {
+        tree.selected?.let(::open)
+        tree.selectedHit?.let {
+            shown = null
+            requests.tryEmit(Request.Hit(it))
+        }
+    }
+
+    private suspend fun search(query: String) {
+        if (query.length < 2) return
+        withContext(Dispatchers.EDT) { tree.emptyText.text = "Searching all docs…" }
+        val hits = try {
+            download(quiet = true) { store.search(query, searchSets) }
+        } catch (e: IOException) {
+            LOG.info(e)
+            emptyList()
+        }
+        withContext(Dispatchers.EDT) { 
+            tree.emptyText.text = "Nothing found"
+            if (filter.text.trim() == query) tree.showHits(hits)
+        }
+    }
+
+    /** For the shortcut: ready to type, starting with what is selected in the editor. */
+    fun startSearch(text: String?) {
+        if (!text.isNullOrBlank()) filter.text = text.trim().lineSequence().first().take(60)
+        filter.selectText()
+        IdeFocusManager.getInstance(project).requestFocus(filter.textEditor, true)
     }
 
     private fun open(item: DocItem) {
@@ -301,6 +374,7 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
                     if (page != null) showPage(page, request.item) else show(localView(request.item) ?: throw IOException("this symbol has no docs"))
                 }
                 is Request.Theory -> show(request.reference.theoryView ?: theory(request.reference))
+                is Request.Hit -> showPage(download { store.page(request.hit.location) } ?: throw IOException("there is no such page"), null)
                 is Request.Link -> {
                     val location = if (request.url.startsWith(INTERNAL_URL)) location(request.url) else download { store.locate(request.url) }
                     if (location == null) {
@@ -456,6 +530,22 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
         tree.select { it.key == view.key }
     }
 
+    /** @return false when no file is open or the file is read-only */
+    private fun insertAtCaret(code: String): Boolean {
+        val editor = currentEditor() ?: return false
+        val document = editor.document
+        if (!FileDocumentManager.getInstance().requestWriting(document, project)) return false
+        val start = document.getLineStartOffset(document.getLineNumber(editor.caretModel.offset))
+        val indent = document.charsSequence.subSequence(start, editor.caretModel.offset).takeWhile { it == ' ' || it == '\t' }
+        WriteCommandAction.runWriteCommandAction(project, "Insert Example", null, {
+            val offset = editor.caretModel.offset
+            val isBeforeCode = document.charsSequence.subSequence(offset, document.getLineEndOffset(document.getLineNumber(offset))).isNotBlank()
+            EditorModificationUtilEx.insertStringAtCaret(editor, code.replace(Regex("\\n(?=[^\\n])"), "\n$indent") + if (isBeforeCode) "\n$indent" else "")
+        })
+        IdeFocusManager.getInstance(project).requestFocus(editor.contentComponent, true)
+        return true
+    }
+
     private fun follow(url: String) {
         val view = current
         when {
@@ -466,10 +556,13 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
                 vietnamese = url == VIETNAMESE_URL
                 repaintPage()
             }
+            url.startsWith(INSERT_URL) -> url.removePrefix(INSERT_URL).toIntOrNull()?.let { view?.codes?.getOrNull(it) }?.let { code ->
+                scope.launch(Dispatchers.EDT) { if (insertAtCaret(code)) browser?.confirm(url, "Inserted") }
+            }
             url.startsWith(COPY_URL) -> url.removePrefix(COPY_URL).toIntOrNull()?.let { view?.codes?.getOrNull(it) }?.let { code ->
                 scope.launch(Dispatchers.EDT) {
                     CopyPasteManager.copyTextToClipboard(code)
-                    browser?.confirmCopy(url)
+                    browser?.confirm(url, "Copied")
                 }
             }
             url.startsWith(INTERNAL_URL) -> {

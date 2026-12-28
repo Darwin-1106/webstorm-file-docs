@@ -122,6 +122,7 @@ pre i { font-style: normal; }
 .f { color: var(--code-call); }
 .t { color: var(--code-tag); }
 .copy { position: absolute; top: 4px; right: 4px; padding: 0 8px; border-radius: 4px; line-height: 22px; font-size: .92em; color: var(--fg); background: var(--fill-strong); text-decoration: none; opacity: 0; }
+.copy.insert { right: 58px; }
 .code:hover > .copy, .copy:focus-visible { opacity: 1; }
 .long:not(:has(> .more[open])) pre { max-height: calc(var(--fold) * 1lh + 8px); overflow: hidden; }
 .more > summary { padding: 4px 12px; border-top: 1px solid var(--line); color: var(--link); list-style: none; }

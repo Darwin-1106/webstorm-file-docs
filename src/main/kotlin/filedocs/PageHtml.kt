@@ -7,6 +7,7 @@ const val INTERNAL_URL = "https://filedocs.invalid/"
 
 /** Prefix of links that are commands. No DevDocs slug starts with "!". */
 private const val ACTION_URL = "$INTERNAL_URL!"
+const val INSERT_URL = "${ACTION_URL}insert/"
 const val COPY_URL = "${ACTION_URL}copy/" // + index into DocBody.codes
 const val TRANSLATE_URL = "${ACTION_URL}translate"
 const val VIETNAMESE_URL = "${ACTION_URL}vietnamese"
@@ -46,7 +47,7 @@ private val HEADING_LINKS = Regex("""<div class="_heading-links">.*?</div>""", D
 /** Only on pages taken from developer.mozilla.org itself: the language label above a code block, and previous/next links. */
 private val MDN_CHROME = Regex("""<div class="example-header">.*?</div>|<ul class="prev-next">.*?</ul>""", DOTALL)
 private val FIRST_HEADING = Regex("""^\s*(?:<div>\s*)?<h([1-6])\b[^>]*>(.*?)</h\1>""", DOTALL)
-private val MDN_TITLE = Regex("""^(?:([\w.]+): )?(.+?) (static method|static property|method|property|event|constructor|interface)$""")
+private val MDN_TITLE = Regex("""^(?:([\w.]+): )?(.+?) (CSS property|CSS function|CSS type|static method|static property|method|property|event|constructor|interface)$""")
 private val BASELINE = Regex("""<details class="baseline-indicator (\w+)">.*?<div class="status-title">(.*?)</div>.*?<div class="extra">(.*?)</div>\s*</details>""", DOTALL)
 private val PAGE_CONTENTS = Regex("""<ul>\s*<li>\s*<a href="#[^"]*">.*?</ul>\s*<hr>""", DOTALL)
 private val LODASH_SINCE = Regex("""<h4>Since</h4>\s*<p>([^<]*)</p>""")
@@ -256,7 +257,7 @@ private fun codeBlock(code: String, language: String, signature: Boolean, codes:
     val long = count > FOLD_LINES * 4 / 3
     return """<div class="code${if (long) " long" else ""}${if (tokens == null) " plain" else ""}"><pre><code>$content</code></pre>""" +
         (if (long) """<details class="more"><summary><span>Show all $count lines</span><span>Show less</span></summary></details>""" else "") +
-        """<a class="copy" href="$COPY_URL${codes.lastIndex}" aria-label="Copy code">Copy</a></div>"""
+        """<a class="copy" href="$COPY_URL${codes.lastIndex}" aria-label="Copy code">Copy</a><a class="copy insert" href="$INSERT_URL${codes.lastIndex}" aria-label="Insert code at the caret">Insert</a></div>"""
 }
 
 /** One element per line: a line that wraps in the narrow tool window continues under its own indentation (`--i`). */

@@ -57,8 +57,8 @@ class DocBrowser(parent: Disposable, private val follow: (String) -> Unit) {
 
     fun scrollTo(id: String) = execute("($SCROLL)(${js(id)})")
 
-    /** Tells the user that the code block with the copy link [url] is on the clipboard. */
-    fun confirmCopy(url: String) = execute("($CONFIRM)(${js(url)})")
+    /** Shows for a moment that the link [url] on a code block has worked. */
+    fun confirm(url: String, done: String) = execute("($CONFIRM)(${js(url)}, ${js(done)})")
 
     private fun execute(script: String) = synchronized(waiting) { if (ready) run(script) else waiting += script }
 
@@ -95,11 +95,12 @@ class DocBrowser(parent: Disposable, private val follow: (String) -> Unit) {
   if (before || !anchor) scrollTo(0, before?.y ?? 0); else ($SCROLL)(anchor);
 }"""
 
-        const val CONFIRM = """url => {
+        const val CONFIRM = """(url, done) => {
   const link = [...document.querySelectorAll('.copy')].find(a => a.href === url);
   if (!link) return;
-  link.textContent = 'Copied';
-  setTimeout(() => link.textContent = 'Copy', 1500);
+  const name = link.dataset.name ??= link.textContent;
+  link.textContent = done;
+  setTimeout(() => link.textContent = name, 1500);
 }"""
     }
 }

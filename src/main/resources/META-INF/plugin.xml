@@ -10,4 +10,11 @@
   <extensions defaultExtensionNs="com.intellij">
     <toolWindow id="File Docs" anchor="right" icon="AllIcons.Toolwindows.Documentation" factoryClass="filedocs.FileDocsToolWindowFactory"/>
   </extensions>
+
+  <actions>
+    <action id="filedocs.Search" class="filedocs.SearchDocsAction" text="Search File Docs" icon="AllIcons.Toolwindows.Documentation">
+      <keyboard-shortcut keymap="$default" first-keystroke="alt shift Q"/>
+      <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+    </action>
+  </actions>
 </idea-plugin>

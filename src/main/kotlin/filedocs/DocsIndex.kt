@@ -30,6 +30,13 @@ class DocsIndex(private val entries: List<Entry>) {
     /** Entries of an npm package called [name], in the order of the index. */
     fun named(name: String): List<Entry> = libraryNames[name].orEmpty()
 
+    /** Entries that contain every word of [query], best match first. */
+    fun search(query: String): List<Pair<Int, Entry>> {
+        val words = query.lowercase().split(' ').filter(String::isNotEmpty)
+        if (words.isEmpty()) return emptyList()
+        return entries.mapNotNull { entry -> score(entry.name, words)?.let { it to entry } }.sortedWith(compareBy({ it.first }, { it.second.name.length }))
+    }
+
     operator fun contains(path: String) = path in byPath
 
     operator fun get(path: String): Entry? = byPath[path]
@@ -68,6 +75,22 @@ class DocsIndex(private val entries: List<Entry>) {
             if (receiverType != null && OWNER_ALIASES[declared]?.contains(receiverType) == true) receiverType else declared
 
         private val JSX_NAME = Regex("""^<(\w+)>.*""")
+
+        /** 0 is the exact name, 1 the exact member (`map` for `Array.map`), higher is worse; null is no match. */
+        private fun score(name: String, words: List<String>): Int? {
+            val lower = name.lowercase()
+            if (words.any { it !in lower }) return null
+            val whole = lower.substringBefore('(').removeSuffix(" static").removeSuffix(" event").trim('<', '>', ' ').ifEmpty { lower }
+            val member = whole.substringAfterLast('.')
+            val query = words.joinToString(" ")
+            return when {
+                whole == query -> 0
+                member == query -> 1
+                whole.startsWith(query) -> 2
+                member.startsWith(query) -> 3
+                else -> 4
+            }
+        }
 
         /** `_.chunk(array)` is `_.chunk`, but `page.on('close')` is not `page.on`. */
         fun libraryName(name: String) =

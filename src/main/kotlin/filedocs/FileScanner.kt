@@ -86,6 +86,16 @@ class FileScanner(private val file: JSFile) {
         }
     }
 
+    /** The language, the platforms and the packages that a package.json above the file names. */
+    fun searchSets(): List<WantedSet> {
+        val packages = generateSequence(file.originalFile.virtualFile?.parent) { it.parent }.mapNotNull { it.findChild("package.json") }.flatMap { manifest ->
+            runCatching { JsonParser.parseString(VfsUtilCore.loadText(manifest)).asJsonObject }.getOrNull()
+                ?.let { json -> listOf("dependencies", "devDependencies").flatMap { json.getAsJsonObject(it)?.keySet().orEmpty() } }.orEmpty()
+        }.mapNotNull { Library.of(it.removePrefix("@types/")) }.distinct().toList()
+        return DEFAULT_SEARCH_SETS.map { set -> Origin.DevDocs.entries.find { it.slug == set.slug }?.let { set.copy(major = major(it)) } ?: set } +
+            packages.map { WantedSet(it.slug, major(Origin.Package(it.npm.first())), it.minMajor ?: 0) }
+    }
+
     private fun icon(symbol: ApiSymbol, declaration: PsiElement?): Icon {
         val target = declaration?.navigationElement
         val type = (target as? JSVariable)?.typeElement?.text
@@ -229,11 +239,12 @@ class FileScanner(private val file: JSFile) {
         }.getOrNull()
     }
 
-    private companion object {
-        val TYPE_NAME = Regex("""\w+""")
-        val NODE_TYPE = Regex("""^module:(?:node:)?(\w+)\.(\w+)""")
-        val PRIMITIVES = setOf("string", "number", "boolean", "symbol", "bigint", "object")
-        val NODE_MODULES = setOf(
+    companion object {
+        val DEFAULT_SEARCH_SETS = listOf("javascript", "typescript", "react", "node", "dom", "css").map(::WantedSet)
+        private val TYPE_NAME = Regex("""\w+""")
+        private val NODE_TYPE = Regex("""^module:(?:node:)?(\w+)\.(\w+)""")
+        private val PRIMITIVES = setOf("string", "number", "boolean", "symbol", "bigint", "object")
+        private val NODE_MODULES = setOf(
             "assert", "async_hooks", "buffer", "child_process", "cluster", "console", "crypto", "dgram", "diagnostics_channel", "dns", "events",
             "fs", "http", "http2", "https", "inspector", "module", "net", "os", "path", "perf_hooks", "process", "querystring", "readline", "repl",
             "stream", "string_decoder", "timers", "tls", "tty", "url", "util", "v8", "vm", "worker_threads", "zlib",

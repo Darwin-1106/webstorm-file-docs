@@ -1,5 +1,6 @@
 package filedocs
 
+import com.intellij.icons.AllIcons
 import com.intellij.ui.ClientProperty
 import com.intellij.ui.ColoredTreeCellRenderer
 import com.intellij.ui.SimpleColoredComponent
@@ -20,17 +21,20 @@ import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
 import javax.swing.tree.TreeSelectionModel
 
-/** The APIs of a file, grouped by where they come from. */
+/** The APIs of a file, grouped by where they come from. While the user searches, pages from all docs follow. */
 class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
     private val root get() = model.root as DefaultMutableTreeNode
     private var items = emptyList<DocItem>()
     private var query = ""
+    private var hits = emptyList<SearchHit>()
 
     /** The selection only returns to its row after the rows changed; the user did not choose it. */
     var isRestoring = false
         private set
 
-    val selected get() = (lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject as? DocItem
+    private val chosen get() = (lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject
+    val selected get() = chosen as? DocItem
+    val selectedHit get() = chosen as? SearchHit
 
     init {
         // Setters by name: inside a subclass of JTree, property syntax would write the protected fields instead.
@@ -51,7 +55,17 @@ class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
 
     fun filter(text: String) {
         query = text
+        if (text.isEmpty()) hits = emptyList()
         rebuild()
+    }
+
+    fun showHits(hits: List<SearchHit>) {
+        this.hits = hits
+        rebuild()
+    }
+
+    fun selectFirst() {
+        nodes().find { it.userObject is DocItem || it.userObject is SearchHit }?.let { TreeUtil.selectNode(this, it) }
     }
 
     /** @return false when no row matches */
@@ -70,7 +84,7 @@ class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
     }
 
     private fun rebuild() {
-        val previous = selected?.key
+        val previous = chosen
         val collapsed = groups().filter { !isExpanded(TreeUtil.getPathFromRoot(it)) }.map { it.userObject }.toSet()
         root.removeAllChildren()
         items.filter { it.symbol.displayName.contains(query, ignoreCase = true) }
@@ -82,12 +96,13 @@ class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
                 group.forEach { node.add(DefaultMutableTreeNode(it)) }
                 root.add(node)
             }
+        if (hits.isNotEmpty()) root.add(DefaultMutableTreeNode(ALL_DOCS).also { group -> hits.forEach { group.add(DefaultMutableTreeNode(it)) } })
         (model as DefaultTreeModel).reload()
         for (group in groups()) if (query.isNotEmpty() || group.userObject !in collapsed) expandPath(TreeUtil.getPathFromRoot(group))
         if (previous == null) return
         isRestoring = true
         try {
-            select { it.key == previous }
+            if (previous is DocItem) select { it.key == previous.key } else nodes().find { it.userObject == previous }?.let { TreeUtil.selectNode(this, it) }
         } finally {
             isRestoring = false
         }
@@ -102,6 +117,10 @@ class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
         is Origin.DevDocs -> 3 + origin.ordinal
         is Origin.Package -> 10
         Origin.Project -> 11
+    }
+
+    private companion object {
+        const val ALL_DOCS = "All docs"
     }
 
     /** Draws the number of usages at the right edge; the tree gives the renderer the whole visible width when it paints. */
@@ -122,6 +141,15 @@ class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
                 is Origin -> {
                     append(data.label, SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES)
                     append("  ${value.childCount}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                }
+                is String -> {
+                    append(data, SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES)
+                    append("  ${value.childCount}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                }
+                is SearchHit -> {
+                    icon = AllIcons.Toolwindows.Documentation
+                    append(data.name)
+                    appendWithClipping("  ${data.source}", SimpleTextAttributes.GRAYED_ATTRIBUTES, clipper)
                 }
                 is DocItem -> {
                     icon = data.icon
