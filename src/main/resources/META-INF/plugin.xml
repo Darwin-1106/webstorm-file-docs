@@ -2,13 +2,17 @@
   <id>filedocs</id>
   <name>File Docs</name>
   <vendor>filedocs</vendor>
-  <description><![CDATA[Shows full reference docs, with examples and the theory behind them, for every API used in the open JavaScript or TypeScript file.]]></description>
+  <description><![CDATA[Shows full reference docs, with examples and the theory behind them, for every API used in the open JavaScript or TypeScript file, and offers code for everyday tasks while you type.]]></description>
   <depends>com.intellij.modules.platform</depends>
   <depends>JavaScript</depends>
   <depends>com.intellij.modules.jcef</depends>
 
   <extensions defaultExtensionNs="com.intellij">
     <toolWindow id="File Docs" anchor="right" icon="AllIcons.Toolwindows.Documentation" factoryClass="filedocs.FileDocsToolWindowFactory"/>
+    <completion.contributor language="JavaScript" implementationClass="filedocs.SnippetCompletion" id="filedocs.js" order="last"/>
+    <completion.contributor language="CSS" implementationClass="filedocs.SnippetCompletion" id="filedocs.css" order="last"/>
+    <completion.contributor language="HTML" implementationClass="filedocs.SnippetCompletion" id="filedocs.html" order="last"/>
+    <lookup.charFilter implementation="filedocs.SnippetCharFilter" id="filedocs" order="first"/>
   </extensions>
 
   <actions>

@@ -103,7 +103,7 @@ class SearchDocsAction : DumbAwareAction() {
 class FileDocsStore {
     private val dir = Path.of(PathManager.getSystemPath(), "filedocs")
     val docs = DocsStore(dir, ::download)
-    val translator = dir.resolve("vi").let { folder -> Translator(folder) { askClaudeCode(folder, it) } }
+    val translator = dir.resolve("vi").let { folder -> Translator(folder) { askGemini(folder, it) } }
 
     private fun download(url: String): String =
         firstAnswer { HttpRequests.request(url).connectTimeout(8_000).readTimeout(8_000).readString() }
@@ -153,6 +153,7 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
         class Theory(val reference: DocView) : Request
         class Link(val url: String) : Request
         class Hit(val hit: SearchHit) : Request
+        class Code(val snippet: Snippet) : Request
 
         /** Stops what is loading. */
         data object None : Request
@@ -182,6 +183,9 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
     /** The item that is on screen or on its way there. */
     private var shown: DocItem.Key? = null
 
+    /** What was in the search field when Enter opened the first result. Enter again uses that result. */
+    private var opened: String? = null
+
     /** Caret position the selection last followed. A rescan must not pull the user back to it while they browse the list. */
     private var followed: Pair<VirtualFile?, Int>? = null
 
@@ -191,7 +195,7 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
         }
         tree.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
-                if (e.keyCode == KeyEvent.VK_ENTER) goToUsage()
+                if (e.keyCode == KeyEvent.VK_ENTER) use()
             }
         })
         tree.addMouseListener(object : MouseAdapter() {
@@ -201,13 +205,15 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
             }
         })
         object : DoubleClickListener() {
-            override fun onDoubleClick(event: MouseEvent) = goToUsage()
+            override fun onDoubleClick(event: MouseEvent) = use()
         }.installOn(tree)
-        filter.textEditor.emptyText.text = "Search this file and all docs"
+        filter.textEditor.emptyText.text = "Search docs, or code such as: day, alert, sort"
         filter.textEditor.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
                 if (e.keyCode != KeyEvent.VK_ENTER && e.keyCode != KeyEvent.VK_DOWN) return
-                tree.selectFirst()
+                val isAgain = e.keyCode == KeyEvent.VK_ENTER && opened == filter.text && tree.selectedSnippet != null
+                if (isAgain) use() else tree.selectFirst()
+                opened = filter.text
                 if (e.keyCode == KeyEvent.VK_DOWN) tree.requestFocusInWindow()
                 e.consume()
             }
@@ -329,6 +335,10 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
             shown = null
             requests.tryEmit(Request.Hit(it))
         }
+        tree.selectedSnippet?.let {
+            shown = null
+            requests.tryEmit(Request.Code(it))
+        }
     }
 
     private suspend fun search(query: String) {
@@ -359,6 +369,9 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
         requests.tryEmit(Request.Item(item))
     }
 
+    /** Inserts the selected snippet, or goes to where the selected API is used. */
+    private fun use(): Boolean = tree.selectedSnippet?.let { insertAtCaret(it.code) } ?: goToUsage()
+
     private fun goToUsage(): Boolean {
         val usage = tree.selected?.usages?.firstOrNull() ?: return false
         val file = scannedFile?.takeIf { it.isValid } ?: return false
@@ -375,6 +388,7 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
                 }
                 is Request.Theory -> show(request.reference.theoryView ?: theory(request.reference))
                 is Request.Hit -> showPage(download { store.page(request.hit.location) } ?: throw IOException("there is no such page"), null)
+                is Request.Code -> show(Snippets.view(request.snippet.topic), Snippets.anchor(request.snippet))
                 is Request.Link -> {
                     val location = if (request.url.startsWith(INTERNAL_URL)) location(request.url) else download { store.locate(request.url) }
                     if (location == null) {
@@ -535,13 +549,7 @@ class FileDocsPanel(private val project: Project, private val toolWindow: ToolWi
         val editor = currentEditor() ?: return false
         val document = editor.document
         if (!FileDocumentManager.getInstance().requestWriting(document, project)) return false
-        val start = document.getLineStartOffset(document.getLineNumber(editor.caretModel.offset))
-        val indent = document.charsSequence.subSequence(start, editor.caretModel.offset).takeWhile { it == ' ' || it == '\t' }
-        WriteCommandAction.runWriteCommandAction(project, "Insert Example", null, {
-            val offset = editor.caretModel.offset
-            val isBeforeCode = document.charsSequence.subSequence(offset, document.getLineEndOffset(document.getLineNumber(offset))).isNotBlank()
-            EditorModificationUtilEx.insertStringAtCaret(editor, code.replace(Regex("\\n(?=[^\\n])"), "\n$indent") + if (isBeforeCode) "\n$indent" else "")
-        })
+        WriteCommandAction.runWriteCommandAction(project, "Insert Example", null, { EditorModificationUtilEx.insertStringAtCaret(editor, fitted(code, document, editor.caretModel.offset)) })
         IdeFocusManager.getInstance(project).requestFocus(editor.contentComponent, true)
         return true
     }

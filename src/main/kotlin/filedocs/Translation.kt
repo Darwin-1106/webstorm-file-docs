@@ -1,5 +1,6 @@
 package filedocs
 
+import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
@@ -163,7 +164,7 @@ class Translator(private val dir: Path, private val ask: (String) -> String) {
                     val sentence = line.substringBefore('\t').trim().toIntOrNull()?.let { part.getOrNull(it - 1) }
                     line.substringAfter('\t', "").trim().ifEmpty { null }?.let { text -> sentence?.let { it to text } }
                 }.toMap()
-                if (answer.isEmpty()) throw IOException("Claude Code gave no translation")
+                if (answer.isEmpty()) throw IOException("Gemini gave no translation")
                 save(location, answer)
                 arrived(answer)
             }
@@ -196,36 +197,44 @@ class Translator(private val dir: Path, private val ask: (String) -> String) {
     private fun hash(text: String) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray()), 0, 8)
 
     private companion object {
-        const val PART = 5_000
+        /** Every question costs about 21,000 tokens of the CLI's own instructions on top, so few large parts use up much less of the weekly limit. */
+        const val PART = 20_000
     }
 }
 
-/** Runs the Claude Code installed on this computer, without tools, project files or settings. */
-fun askClaudeCode(dir: Path, lines: String): String {
-    val home = Path.of(System.getProperty("user.home"), ".local", "bin")
-    val claude = listOf("claude.exe", "claude").map(home::resolve).find { it.exists() }?.toString()
-        ?: listOf("claude.exe", "claude.cmd", "claude").firstNotNullOfOrNull { PathEnvironmentVariableUtil.findInPath(it)?.path }
-        ?: throw IOException("Claude Code was not found on this computer")
+/** Runs the Antigravity CLI installed on this computer, which uses the user's Google account. The text is in no way allowed to make it use tools. */
+fun askGemini(dir: Path, lines: String): String {
+    val agy = System.getenv("LOCALAPPDATA")?.let { Path.of(it, "agy", "bin", "agy.exe") }?.takeIf { it.exists() }?.toString()
+        ?: listOf("agy.exe", "agy").firstNotNullOfOrNull { PathEnvironmentVariableUtil.findInPath(it)?.path }
+        ?: throw IOException("The Antigravity CLI (agy) was not found on this computer")
     Files.createDirectories(dir)
-    val prompt = dir.resolve("prompt.txt").also { it.writeText(PROMPT) }
+    val settings = dir.resolve("gemini.json").also { it.writeText(NO_TOOLS) }
+    // Its shared server would outlive the command and keep the output open.
     val command = GeneralCommandLine(
-        claude, "-p", "--model", "haiku", "--effort", "low", "--output-format", "json", "--system-prompt-file", prompt.toString(),
-        "--tools", "", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+        agy, "--no-server", "--model", "gemini-helium-low", "--input-format", "stream-json", "--output-format", "stream-json", "--settings", settings.toString(),
     ).withWorkingDirectory(dir).withCharset(Charsets.UTF_8)
     val output = try {
         val handler = CapturingProcessHandler(command)
-        handler.processInput.use { it.write(lines.toByteArray()) }
+        handler.processInput.use { it.write((geminiMessage("$PROMPT\n\nINPUT\n$lines") + "\n").toByteArray()) }
         handler.runProcess(180_000)
     } catch (e: ExecutionException) {
-        throw IOException("Claude Code did not start", e)
+        throw IOException("The Antigravity CLI did not start", e)
     }
-    if (output.isTimeout) throw IOException("Claude Code took too long")
-    val answer = runCatching { JsonParser.parseString(output.stdout).let { if (it.isJsonArray) it.asJsonArray.last() else it }.asJsonObject }.getOrNull()
-        ?: throw IOException("Claude Code failed: " + output.stderr.ifBlank { output.stdout }.trim().take(200))
-    val result = answer["result"]?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-    if (answer["is_error"]?.asBoolean == true) throw IOException("Claude Code: " + result.take(200))
-    return result
+    if (output.isTimeout) throw IOException("Gemini took too long")
+    return geminiAnswer(output.stdout) ?: throw IOException("Gemini failed: " + output.stderr.ifBlank { output.stdout }.trim().takeLast(200))
 }
+
+fun geminiMessage(text: String): String = Gson().toJson(mapOf("event" to "user", "message" to mapOf("content" to text)))
+
+/** The answer among the events that the CLI prints, one JSON object a line; null when there is none. */
+fun geminiAnswer(events: String): String? {
+    val result = events.lineSequence().mapNotNull { line -> runCatching { JsonParser.parseString(line).asJsonObject }.getOrNull() }
+        .lastOrNull { it["event"]?.asString == "result" }?.getAsJsonObject("result") ?: return null
+    if (result["status"]?.asString != "SUCCESS") throw IOException("Gemini: " + (result["error"] ?: result["status"]).toString().take(200))
+    return result["response"]?.asString.orEmpty()
+}
+
+private val NO_TOOLS = Gson().toJson(mapOf("permissions" to mapOf("deny" to listOf("read_file", "write_file", "read_url", "execute_url", "command", "mcp").map { "$it(*)" })))
 
 private val PROMPT = """
     You translate JavaScript documentation from English to Vietnamese for a developer who is learning.

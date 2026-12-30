@@ -34,14 +34,23 @@ class TranslationTest {
     fun `parts are saved and not asked again`() {
         val dir = temp.root.toPath().resolve("vi")
         val translator = Translator(dir) { lines -> lines.lines().joinToString("\n") { it.substringBefore('\t') + "\tvi " + it.substringAfter('\t') } }
-        val sentences = (1..30).map { "Sentence $it " + "x".repeat(400) }
+        val sentences = (1..30).map { "Sentence $it " + "x".repeat(1_600) }
         val arrived = Collections.synchronizedList(mutableListOf<Int>())
         runBlocking { translator.translate("javascript/a*b", sentences) { arrived += it.size } }
         assertEquals(30, arrived.sum())
-        assertTrue(arrived.size > 1)
+        assertEquals("48,000 characters", 3, arrived.size)
         val known = translator.known(sentences.toSet(), translator.saved("javascript/a*b"))
         assertEquals("vi " + sentences[7], known[sentences[7]])
         assertEquals(30, known.size)
         assertTrue(translator.saved("other").isEmpty())
+    }
+
+    @Test
+    fun `answer among the events of the command line`() {
+        assertEquals("""{"event":"user","message":{"content":"a \"b\"\nc"}}""", geminiMessage("a \"b\"\nc"))
+        val events = "note\n{\"event\":\"init\"}\n{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"xin chào\"}}\n"
+        assertEquals("xin chào", geminiAnswer(events))
+        assertEquals(null, geminiAnswer("{\"event\":\"init\"}"))
+        assertTrue(runCatching { geminiAnswer("{\"event\":\"result\",\"result\":{\"status\":\"ERROR\",\"error\":\"quota\"}}") }.exceptionOrNull()?.message.orEmpty().contains("quota"))
     }
 }

@@ -20,7 +20,7 @@ var followCaret: Boolean
 
 private const val VIETNAMESE = "filedocs.vietnamese"
 
-/** Whether pages that have a translation show it. Never starts a translation by itself, because that uses up the user's Claude limit. */
+/** Whether pages that have a translation show it. Never starts a translation by itself, because that uses up the user's Gemini limit. */
 var vietnamese: Boolean
     get() = PropertiesComponent.getInstance().getBoolean(VIETNAMESE)
     set(value) = PropertiesComponent.getInstance().setValue(VIETNAMESE, value)

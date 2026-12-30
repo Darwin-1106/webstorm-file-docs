@@ -21,12 +21,13 @@ import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
 import javax.swing.tree.TreeSelectionModel
 
-/** The APIs of a file, grouped by where they come from. While the user searches, pages from all docs follow. */
+/** The APIs of a file, grouped by where they come from. While the user searches, code to insert comes first and pages from all docs follow. */
 class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
     private val root get() = model.root as DefaultMutableTreeNode
     private var items = emptyList<DocItem>()
     private var query = ""
     private var hits = emptyList<SearchHit>()
+    private var snippets = emptyList<Snippet>()
 
     /** The selection only returns to its row after the rows changed; the user did not choose it. */
     var isRestoring = false
@@ -35,6 +36,7 @@ class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
     private val chosen get() = (lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject
     val selected get() = chosen as? DocItem
     val selectedHit get() = chosen as? SearchHit
+    val selectedSnippet get() = chosen as? Snippet
 
     init {
         // Setters by name: inside a subclass of JTree, property syntax would write the protected fields instead.
@@ -55,17 +57,25 @@ class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
 
     fun filter(text: String) {
         query = text
+        snippets = Snippets.search(text)
         if (text.isEmpty()) hits = emptyList()
         rebuild()
+        scrollLater(Rectangle(0, 0, 1, 1))
     }
 
     fun showHits(hits: List<SearchHit>) {
         this.hits = hits
+        // They arrive below what the user may be reading already.
+        val seen = visibleRect
         rebuild()
+        scrollLater(seen)
     }
 
+    /** After the tree has scrolled to the selection by itself. */
+    private fun scrollLater(to: Rectangle) = SwingUtilities.invokeLater { SwingUtilities.invokeLater { scrollRectToVisible(to) } }
+
     fun selectFirst() {
-        nodes().find { it.userObject is DocItem || it.userObject is SearchHit }?.let { TreeUtil.selectNode(this, it) }
+        nodes().find { it.userObject is DocItem || it.userObject is SearchHit || it.userObject is Snippet }?.let { TreeUtil.selectNode(this, it) }
     }
 
     /** @return false when no row matches */
@@ -87,6 +97,7 @@ class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
         val previous = chosen
         val collapsed = groups().filter { !isExpanded(TreeUtil.getPathFromRoot(it)) }.map { it.userObject }.toSet()
         root.removeAllChildren()
+        if (snippets.isNotEmpty()) root.add(DefaultMutableTreeNode(SNIPPETS).also { group -> snippets.forEach { group.add(DefaultMutableTreeNode(it)) } })
         items.filter { it.symbol.displayName.contains(query, ignoreCase = true) }
             .sortedBy { it.symbol.label.lowercase() }
             .groupBy { it.symbol.origin }
@@ -121,6 +132,7 @@ class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
 
     private companion object {
         const val ALL_DOCS = "All docs"
+        const val SNIPPETS = "Mẫu code"
     }
 
     /** Draws the number of usages at the right edge; the tree gives the renderer the whole visible width when it paints. */
@@ -150,6 +162,11 @@ class ApiTree : Tree(DefaultTreeModel(DefaultMutableTreeNode())) {
                     icon = AllIcons.Toolwindows.Documentation
                     append(data.name)
                     appendWithClipping("  ${data.source}", SimpleTextAttributes.GRAYED_ATTRIBUTES, clipper)
+                }
+                is Snippet -> {
+                    icon = AllIcons.Nodes.Template
+                    append(data.title)
+                    appendWithClipping("  ${data.topic}", SimpleTextAttributes.GRAYED_ATTRIBUTES, clipper)
                 }
                 is DocItem -> {
                     icon = data.icon

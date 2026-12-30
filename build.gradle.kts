@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "filedocs"
-version = "0.5.0"
+version = "0.9.0"
 
 repositories {
     mavenCentral()
